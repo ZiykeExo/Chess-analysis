@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline Chess — local Stockfish</title>
+<style>
+:root{--bg:#f4f1ea;--panel:#fff;--ink:#222;--muted:#6b6b6b;--light:#ecd9b5;--dark:#a9794f;--sel:#f6e05e;--hint:#4caf50;--bd:#d8d2c4}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1f21;--panel:#2a2d30;--ink:#e8e8e8;--muted:#9aa0a6;--bd:#44484d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+header{padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+#status{color:var(--muted);font-size:13px}
+main{display:flex;gap:16px;padding:0 16px 24px;flex-wrap:wrap;align-items:flex-start}
+#left{display:flex;gap:8px}
+#bar{width:22px;height:min(86vw,560px);background:#222;border:1px solid var(--bd);position:relative;border-radius:3px;overflow:hidden}
+#barw{position:absolute;left:0;right:0;bottom:0;background:#f5f5f5;height:50%;transition:height .25s}
+#bartxt{position:absolute;left:0;right:0;font-size:10px;text-align:center;mix-blend-mode:difference;color:#fff;top:2px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(86vw,560px);height:min(86vw,560px);border:2px solid var(--bd);user-select:none}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;font-size:min(8vw,52px);cursor:pointer;line-height:1}
+.sq.l{background:var(--light)}.sq.d{background:var(--dark)}
+.sq.sel{background:var(--sel)!important}
+.sq.last::after{content:"";position:absolute;inset:0;background:rgba(255,220,0,.35)}
+.sq.dot::before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(0,0,0,.28)}
+.sq.cap::before{content:"";position:absolute;inset:4%;border-radius:50%;border:4px solid rgba(0,0,0,.28)}
+.sq.hint{box-shadow:inset 0 0 0 4px var(--hint)}
+.sq.chk{background:radial-gradient(circle,#e53935 20%,transparent 75%),var(--light)}
+.sq .coord{position:absolute;font-size:10px;opacity:.6;pointer-events:none}
+.sq .rk{top:1px;left:2px}.sq .fl{bottom:0;right:2px}
+.pw{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}.pb{color:#111}
+#side{flex:1;min-width:280px;max-width:520px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+button,select,input{font:inherit;padding:5px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--panel);color:var(--ink)}
+button{cursor:pointer}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:default}
+input[type=text]{flex:1;min-width:140px}
+#eval{font-size:20px;font-weight:600}
+#pv{font-size:13px;color:var(--muted);word-break:break-word;min-height:1.4em}
+#moves{max-height:180px;overflow:auto;display:grid;grid-template-columns:34px 1fr 1fr;gap:1px 6px;font-size:14px}
+#moves span.m{cursor:pointer;padding:0 4px;border-radius:3px}#moves span.m:hover{background:var(--bd)}#moves span.cur{background:var(--sel);color:#000}
+.blunder{color:#d32f2f}.mistake{color:#ef6c00}.inacc{color:#c9a100}
+canvas{width:100%;height:110px;display:block;background:var(--bg);border-radius:4px}
+#promo{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9}
+#promo div{background:var(--panel);padding:14px;border-radius:10px;display:flex;gap:8px}
+#promo button{font-size:40px;padding:4px 14px}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ Offline Chess</h1>
+  <span id="status">Loading local Stockfish…</span>
+</header>
+<main>
+  <div id="left"><div id="bar"><div id="barw"></div><div id="bartxt">0.0</div></div><div id="board"></div></div>
+  <div id="side">
+    <div class="card">
+      <div class="row">
+        <button id="new">New game</button>
+        <select id="mode">
+          <option value="w">Play White vs engine</option>
+          <option value="b">Play Black vs engine</option>
+          <option value="2">Two players</option>
+        </select>
+        <button id="flip">Flip</button>
+        <button id="undo">Undo</button>
+      </div>
+      <div class="row">
+        <label>Strength <select id="level"></select></label>
+        <label>Think <select id="think"><option value="300">0.3 s</option><option value="1000" selected>1 s</option><option value="3000">3 s</option></select></label>
+      </div>
+      <div class="row"><button id="hint">Best move</button><label><input type="checkbox" id="live" checked> Live analysis</label></div>
+    </div>
+    <div class="card">
+      <div id="eval">–</div>
+      <div id="pv"></div>
+      <small id="depth"></small>
+    </div>
+    <div class="card"><div id="moves"></div><div id="result" style="margin-top:6px;font-weight:600"></div></div>
+    <div class="card">
+      <div class="row"><button id="analyze">Analyze game</button><select id="adepth"><option value="10">depth 10</option><option value="14" selected>depth 14</option><option value="18">depth 18</option></select><small id="aprog"></small></div>
+      <canvas id="graph" width="520" height="110"></canvas>
+      <div id="asum"></div>
+    </div>
+    <div class="card">
+      <div class="row"><input id="fen" type="text" placeholder="Paste FEN"><button id="loadfen">Load</button><button id="copyfen">Copy FEN</button></div>
+      <small>Everything runs locally: Stockfish 19 (WASM) in a Web Worker, no network.</small>
+    </div>
+  </div>
+</main>
+<div id="promo"><div></div></div>
+<script src="js/chess.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

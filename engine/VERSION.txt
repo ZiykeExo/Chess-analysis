@@ -1,0 +1,3 @@
+Stockfish.js 19.0.1 (Stockfish 19, lite network, single-threaded WASM build)
+Files: stockfish.js (worker script) + stockfish.wasm (loaded from the same folder)
+License: GPLv3, see LICENSE
